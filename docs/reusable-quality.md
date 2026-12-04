@@ -19,15 +19,15 @@ bash scripts/quality.sh --mode auto --project /path/to/project
 
 ## Detected ecosystems
 
-| Manifest | Auto mode | Verification |
-|---|---|---|
-| `pubspec.yaml` | `dart format`, `dart fix --apply` | Flutter/Dart analyze, tests, Android debug APK when applicable |
-| Gradle wrapper | ktlint format when installed | Gradle tests and build / Android debug assembly |
-| `Cargo.toml` | `cargo fmt` | Clippy, tests, build |
-| `package.json` | local Prettier and ESLint fixers when installed | declared lint, test and build scripts |
-| Python manifests | Ruff fixes and formatter | bytecode compile, pytest when available |
-| `go.mod` | gofmt | vet, tests, build |
-| Shell scripts | no automatic rewriting | ShellCheck when installed |
+| Manifest         | Auto mode                                       | Verification                                                   |
+| ---------------- | ----------------------------------------------- | -------------------------------------------------------------- |
+| `pubspec.yaml`   | `dart format`, `dart fix --apply`               | Flutter/Dart analyze, tests, Android debug APK when applicable |
+| Gradle wrapper   | ktlint format when installed                    | Gradle tests and build / Android debug assembly                |
+| `Cargo.toml`     | `cargo fmt`                                     | Clippy, tests, build                                           |
+| `package.json`   | local Prettier and ESLint fixers when installed | declared lint, test and build scripts                          |
+| Python manifests | Ruff fixes and formatter                        | bytecode compile, pytest when available                        |
+| `go.mod`         | gofmt                                           | vet, tests, build                                              |
+| Shell scripts    | no automatic rewriting                          | ShellCheck when installed                                      |
 
 Unsupported ecosystems and missing tools are reported rather than guessed or silently counted as success.
 

@@ -57,7 +57,7 @@ if should_run trivy; then
   run_scan trivy docker run --rm \
     -v "$PWD/$TARGET_DIR:/src:ro" \
     -v "$REPORT_DIR:/out" \
-    aquasec/trivy:0.76.2 fs --scanners vuln,misconfig --skip-dirs .git --severity HIGH,CRITICAL --exit-code 1 \
+    aquasec/trivy:0.77.0 fs --scanners vuln,misconfig --skip-dirs .git --severity HIGH,CRITICAL --exit-code 1 \
     --format json --output /out/trivy.json /src
 fi
 
