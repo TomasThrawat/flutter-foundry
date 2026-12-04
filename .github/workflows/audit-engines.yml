@@ -71,6 +71,7 @@ jobs:
             echo "Trusted scanner code is not yet present on the base branch. The audit will run for later PRs after this PR is merged." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Validate target repository and reference
+        if: steps.scanner.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail
