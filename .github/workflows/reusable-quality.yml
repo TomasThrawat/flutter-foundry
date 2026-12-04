@@ -1,0 +1,76 @@
+name: Reusable Project Quality
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto applies safe formatters/fixes before verification; check is read-only"
+        type: choice
+        options: [auto, check]
+        default: auto
+  workflow_call:
+    inputs:
+      mode:
+        description: "auto or check"
+        type: string
+        required: false
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: project-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      QUALITY_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event_name == 'workflow_call' && inputs.mode) || 'check' }}
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 24
+      - name: Install detected language toolchains
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f pubspec.yaml ]]; then
+            git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+            echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          fi
+          if [[ -f Cargo.toml ]]; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          if [[ -f pyproject.toml || -f requirements.txt || -f setup.py ]]; then
+            python3 -m venv "$RUNNER_TEMP/quality-venv"
+            "$RUNNER_TEMP/quality-venv/bin/pip" install ruff pytest
+            echo "$RUNNER_TEMP/quality-venv/bin" >> "$GITHUB_PATH"
+          fi
+          if find . -type f -name '*.sh' -not -path './.git/*' -print -quit | grep -q .; then
+            sudo apt-get update
+            sudo apt-get install -y shellcheck
+          fi
+      - name: Run quality checks and builds
+        shell: bash
+        run: bash scripts/quality.sh --mode "$QUALITY_MODE"
+      - name: Report auto-fix diff
+        if: always() && env.QUALITY_MODE == 'auto'
+        shell: bash
+        run: |
+          if ! git diff --quiet; then
+            echo "Auto-fix changes were made on the runner; they are not pushed automatically."
+            git diff --stat
+            git diff --check
+          else
+            echo "No auto-fix changes were needed."
+          fi
