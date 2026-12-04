@@ -90,6 +90,10 @@ jobs:
           git -C target remote add origin "https://github.com/${TARGET_REPOSITORY}.git"
           git -C target fetch --depth=1 origin "$TARGET_REF"
           git -C target checkout --detach FETCH_HEAD
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 24
       - name: Install detected language toolchains
         shell: bash
         run: |
