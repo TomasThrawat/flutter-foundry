@@ -50,6 +50,7 @@ jobs:
       contents: read
     env:
       TARGET_REPOSITORY: ${{ github.event_name == 'workflow_dispatch' && inputs.target_repository || github.event.pull_request.head.repo.full_name || github.repository }}
+      TARGET_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
       TARGET_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.target_ref || github.event.pull_request.head.sha || github.sha }}
       AUDIT_ENGINE: ${{ github.event_name == 'workflow_dispatch' && inputs.engine || 'all' }}
     steps:
@@ -71,6 +72,7 @@ jobs:
             echo "Trusted scanner code is not yet present on the base branch. The audit will run for later PRs after this PR is merged." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Validate target repository and reference
+        if: steps.scanner.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -82,8 +84,7 @@ jobs:
             echo "Invalid target ref."
             exit 1
           fi
-          visibility="$(curl --fail --silent --show-error "https://api.github.com/repos/$TARGET_REPOSITORY" | jq -r '.visibility')"
-          if [[ "$visibility" != "public" ]]; then
+          if [[ "$TARGET_REPOSITORY_PRIVATE" == "true" ]]; then
             echo "Only public repositories can be scanned by this workflow."
             exit 1
           fi

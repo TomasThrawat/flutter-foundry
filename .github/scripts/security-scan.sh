@@ -38,7 +38,7 @@ if [[ ! -f package.json || ! -f package-lock.json ]]; then
 fi
 
 # Reject only minimatch releases covered by the current security advisory.
-# Older 3.x consumers remain unchanged; affected releases are >=7 and <11.0.1.
+# Older 3.x consumers remain unchanged; block affected minimatch 7–10 and 11.0.x before 11.0.8, plus affected cross-spawn 6.0.x/7.0.x.
 node <<'NODE'
 const fs = require('node:fs')
 const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'))
@@ -50,18 +50,26 @@ if (entries.length === 0) {
   process.exit(1)
 }
 for (const [path, pkg] of entries) console.log(`minimatch ${pkg.version} at ${path}`)
-const affected = entries.filter(([, pkg]) => {
+const affectedMinimatch = entries.filter(([, pkg]) => {
   const [major, minor, patch] = String(pkg.version).split('.').map(Number)
-  return major >= 7 && (major < 11 || (major === 11 && minor === 0 && patch < 1))
+  return major >= 7 && (major < 11 || (major === 11 && minor === 0 && patch < 8))
 })
-if (affected.length) {
-  console.error('Vulnerable minimatch versions remain in package-lock.json')
+const crossSpawnEntries = Object.entries(lock.packages || {}).filter(([path]) =>
+  path === 'node_modules/cross-spawn' || path.endsWith('/node_modules/cross-spawn')
+)
+const affectedCrossSpawn = crossSpawnEntries.filter(([, pkg]) => {
+  const [major, minor, patch] = String(pkg.version).split('.').map(Number)
+  return (major === 7 && minor === 0 && patch < 1) || (major === 6 && minor === 0 && patch < 7)
+})
+if (affectedMinimatch.length || affectedCrossSpawn.length) {
+  console.error('Advisory-affected minimatch or cross-spawn versions remain in package-lock.json')
+  for (const [path, pkg] of [...affectedMinimatch, ...affectedCrossSpawn]) console.error(`${pkg.version} at ${path}`)
   process.exit(1)
 }
-console.log('PASS: no advisory-affected minimatch versions in package-lock.json')
+console.log('PASS: no advisory-affected minimatch or cross-spawn versions in package-lock.json')
 NODE
 
-TRIVY_VERSION="0.76.2"
+TRIVY_VERSION="0.77.0"
 GITLEAKS_VERSION="8.30.1"
 OSV_SCANNER_VERSION="2.7.0"
 SEMGREP_VERSION="1.182.1"

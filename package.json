@@ -48,14 +48,15 @@
 		"postcss-selector-parser@^6.0.0": "^6.1.5",
 		"postcss-selector-parser@^7.0.0": "^7.1.7",
 		"@eslint/config-array": {
-			"minimatch": "^11.0.1"
+			"minimatch": "^11.0.8"
 		},
 		"@typescript-eslint/typescript-estree": {
-			"minimatch": "^11.0.1"
+			"minimatch": "^11.0.8"
 		},
 		"eslint": {
-			"minimatch": "^11.0.1"
-		}
+			"minimatch": "^11.0.8"
+		},
+		"cross-spawn": "^7.1.0"
 	},
 	"allowScripts": {
 		"esbuild@0.28.2": true
