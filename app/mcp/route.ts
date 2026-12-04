@@ -10,6 +10,7 @@ import {
 import { registerAuditTools } from "@/lib/audit-engines";
 import { registerGithubAuditTools } from "@/lib/github-audit-runner";
 import { registerGithubFlutterCiTools } from "@/lib/github-flutter-ci-runner";
+import { registerGithubQualityTools } from "@/lib/github-quality-runner";
 import { generateIconFromPrompt } from "@/lib/icon-generator";
 import {
 	analyzeIconQuality,
@@ -1070,6 +1071,7 @@ const handler = createMcpHandler((server) => {
 	registerAuditTools(register);
 	registerGithubAuditTools(register);
 	registerGithubFlutterCiTools(register);
+	registerGithubQualityTools(register);
 	registerSuperpowersTools(register);
 });
 

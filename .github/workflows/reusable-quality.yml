@@ -7,23 +7,42 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto applies safe formatters/fixes before verification; check is read-only"
+        description: "check is read-only; auto applies allowlisted safe fixes on the temporary runner"
         type: choice
-        options: [auto, check]
-        default: auto
+        options: [check, auto]
+        default: check
+        required: true
+      target_repository:
+        description: "Public owner/repository to check (defaults to this repository)"
+        type: string
+        required: false
+      target_ref:
+        description: "Branch, tag, or commit to check (defaults to this event's commit)"
+        type: string
+        required: false
   workflow_call:
     inputs:
       mode:
-        description: "auto or check"
+        description: "check or auto"
         type: string
         required: false
         default: check
+      target_repository:
+        description: "Optional public owner/repository override"
+        type: string
+        required: false
+        default: ""
+      target_ref:
+        description: "Optional branch, tag, or commit override"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: project-quality-${{ github.workflow }}-${{ github.ref }}
+  group: project-quality-${{ github.workflow }}-${{ inputs.target_repository || github.repository }}-${{ inputs.target_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,52 +51,88 @@ jobs:
     timeout-minutes: 45
     env:
       QUALITY_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event_name == 'workflow_call' && inputs.mode) || 'check' }}
+      TARGET_REPOSITORY: ${{ github.event_name == 'workflow_dispatch' && inputs.target_repository != '' && inputs.target_repository || (github.event_name == 'workflow_call' && inputs.target_repository != '' && inputs.target_repository) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name) || github.repository }}
+      TARGET_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.target_ref != '' && inputs.target_ref || (github.event_name == 'workflow_call' && inputs.target_ref != '' && inputs.target_ref) || (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || github.sha }}
     steps:
-      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+      - name: Validate target repository and ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ || "$TARGET_REPOSITORY" == *..* ]]; then
+            echo "Invalid target repository; use owner/repository."
+            exit 1
+          fi
+          if [[ ! "$TARGET_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$ || "$TARGET_REF" == *..* || "$TARGET_REF" == *//* || "$TARGET_REF" == */ || "$TARGET_REF" == *.lock || "$TARGET_REF" == *'@{'* ]]; then
+            echo "Invalid target ref."
+            exit 1
+          fi
+          visibility="$(gh api "repos/$TARGET_REPOSITORY" --jq '.visibility')"
+          archived="$(gh api "repos/$TARGET_REPOSITORY" --jq '.archived')"
+          if [[ "$visibility" != "public" || "$archived" == "true" ]]; then
+            echo "Only active public repositories can be scanned."
+            exit 1
+          fi
+      - name: Checkout Flutter Foundry quality runner
+        uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
         with:
+          repository: TomasThrawat/flutter-foundry
+          ref: ${{ github.workflow_sha }}
+          path: .foundry
           persist-credentials: false
-      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+      - name: Checkout public target project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target
+          git -C target init
+          git -C target remote add origin "https://github.com/${TARGET_REPOSITORY}.git"
+          git -C target fetch --depth=1 origin "$TARGET_REF"
+          git -C target checkout --detach FETCH_HEAD
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:
           node-version: 24
       - name: Install detected language toolchains
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -f pubspec.yaml ]]; then
+          if [[ -f target/pubspec.yaml ]]; then
             git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
             echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
           fi
-          if [[ -f gradlew || -f build.gradle || -f build.gradle.kts || -f settings.gradle || -f settings.gradle.kts ]]; then
+          if [[ -f target/gradlew || -f target/build.gradle || -f target/build.gradle.kts || -f target/settings.gradle || -f target/settings.gradle.kts ]]; then
             curl -fsSL https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint -o "$RUNNER_TEMP/ktlint"
             chmod +x "$RUNNER_TEMP/ktlint"
             echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           fi
-          if [[ -f pyproject.toml || -f requirements.txt || -f setup.py ]]; then
+          if [[ -f target/pyproject.toml || -f target/requirements.txt || -f target/setup.py ]]; then
             python3 -m venv "$RUNNER_TEMP/quality-venv"
             "$RUNNER_TEMP/quality-venv/bin/pip" install ruff pytest
             echo "$RUNNER_TEMP/quality-venv/bin" >> "$GITHUB_PATH"
           fi
-          if find . -type f -name '*.sh' -not -path './.git/*' -print -quit | grep -q .; then
+          if find target -type f -name '*.sh' -not -path '*/.git/*' -not -path '*/node_modules/*' -print -quit | grep -q .; then
             sudo apt-get update
             sudo apt-get install -y shellcheck
           fi
       - name: Install Rust toolchain
-        if: hashFiles('Cargo.toml') != ''
+        if: hashFiles('target/Cargo.toml') != ''
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
           components: clippy,rustfmt
       - name: Run quality checks and builds
         shell: bash
-        run: bash scripts/quality.sh --mode "$QUALITY_MODE"
+        run: bash .foundry/scripts/quality.sh --mode "$QUALITY_MODE" --project target
       - name: Report auto-fix diff
         if: always() && env.QUALITY_MODE == 'auto'
         shell: bash
         run: |
-          if ! git diff --quiet; then
+          if ! git -C target diff --quiet; then
             echo "Auto-fix changes were made on the runner; they are not pushed automatically."
-            git diff --stat
-            git diff --check
+            git -C target diff --stat
+            git -C target diff --check
           else
             echo "No auto-fix changes were needed."
           fi
