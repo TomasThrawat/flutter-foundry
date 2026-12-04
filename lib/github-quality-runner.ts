@@ -102,14 +102,23 @@ async function githubRequest(
 }
 
 function githubError(status: number, data: GitHubObject | null): Error {
-	const message = typeof data?.message === "string" ? data.message.slice(0, 180) : "";
+	const message =
+		typeof data?.message === "string" ? data.message.slice(0, 180) : "";
 	if (status === 401)
-		return new Error("GitHub rejected GITHUB_AUDIT_TOKEN. Check that it is valid.");
+		return new Error(
+			"GitHub rejected GITHUB_AUDIT_TOKEN. Check that it is valid.",
+		);
 	if (status === 403)
-		return new Error("GitHub denied the request or its Actions rate limit was reached. Check token permissions.");
+		return new Error(
+			"GitHub denied the request or its Actions rate limit was reached. Check token permissions.",
+		);
 	if (status === 404)
-		return new Error("The repository, ref, workflow, or workflow run was not found or is not accessible.");
-	return new Error(`GitHub API request failed (${status})${message ? `: ${message}` : "."}`);
+		return new Error(
+			"The repository, ref, workflow, or workflow run was not found or is not accessible.",
+		);
+	return new Error(
+		`GitHub API request failed (${status})${message ? `: ${message}` : "."}`,
+	);
 }
 
 async function listWorkflowRuns(token: string): Promise<WorkflowRun[]> {
@@ -131,23 +140,52 @@ export function registerGithubQualityTools(register: Registrar) {
 		"flutter_foundry_run_quality",
 		"Run Flutter Foundry project quality checks",
 		"Dispatch the reusable multi-language quality/build runner against a public GitHub repository and ref. check is read-only; auto applies allowlisted safe fixes only on the temporary Actions runner and never pushes changes. Supports Flutter/Dart, Gradle/Kotlin, Rust, Node.js/TypeScript, Python, Go, and shell. Requires GITHUB_AUDIT_TOKEN on the server; maximum 6 MCP-triggered runs per hour.",
-		z.object({
-			targetRepository: z.string().min(3).max(205).refine(isSafeQualityRepository, "Use owner/repository for a public GitHub repository."),
-			targetRef: z.string().min(1).max(128).refine(isSafeQualityRef, "Use a valid branch, tag, or commit ref."),
-			mode: z.enum(["check", "auto"]).default("check"),
-		}).strict(),
-		async ({ targetRepository, targetRef, mode }: { targetRepository: string; targetRef: string; mode: "check" | "auto" }) => {
+		z
+			.object({
+				targetRepository: z
+					.string()
+					.min(3)
+					.max(205)
+					.refine(
+						isSafeQualityRepository,
+						"Use owner/repository for a public GitHub repository.",
+					),
+				targetRef: z
+					.string()
+					.min(1)
+					.max(128)
+					.refine(isSafeQualityRef, "Use a valid branch, tag, or commit ref."),
+				mode: z.enum(["check", "auto"]).default("check"),
+			})
+			.strict(),
+		async ({
+			targetRepository,
+			targetRef,
+			mode,
+		}: {
+			targetRepository: string;
+			targetRef: string;
+			mode: "check" | "auto";
+		}) => {
 			const token = requireToken();
 			const [owner, repo] = targetRepository.split("/");
 			const encodedRepo = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
 			const metadata = await githubRequest(token, `/repos/${encodedRepo}`);
-			if (metadata.status !== 200) throw githubError(metadata.status, metadata.data);
+			if (metadata.status !== 200)
+				throw githubError(metadata.status, metadata.data);
 			if (metadata.data?.visibility !== "public")
-				throw new Error("Only public repositories can be scanned by this workflow.");
+				throw new Error(
+					"Only public repositories can be scanned by this workflow.",
+				);
 			if (metadata.data?.archived === true)
-				throw new Error("The target repository is archived. Select an active public repository.");
+				throw new Error(
+					"The target repository is archived. Select an active public repository.",
+				);
 
-			const commit = await githubRequest(token, `/repos/${encodedRepo}/commits/${encodeURIComponent(targetRef)}`);
+			const commit = await githubRequest(
+				token,
+				`/repos/${encodedRepo}/commits/${encodeURIComponent(targetRef)}`,
+			);
 			if (commit.status !== 200) throw githubError(commit.status, commit.data);
 
 			const existingRuns = await listWorkflowRuns(token);
@@ -157,7 +195,9 @@ export function registerGithubQualityTools(register: Registrar) {
 				return Number.isFinite(created) && created >= now - 60 * 60 * 1000;
 			}).length;
 			if (recentCount >= MAX_DISPATCHES_PER_HOUR) {
-				throw new Error(`The MCP quality-run limit was reached (${MAX_DISPATCHES_PER_HOUR} runs per hour).`);
+				throw new Error(
+					`The MCP quality-run limit was reached (${MAX_DISPATCHES_PER_HOUR} runs per hour).`,
+				);
 			}
 
 			const knownRunIds = new Set(existingRuns.map((run) => run.id));
@@ -170,19 +210,30 @@ export function registerGithubQualityTools(register: Registrar) {
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
 						ref: "main",
-						inputs: { target_repository: targetRepository, target_ref: targetRef, mode },
+						inputs: {
+							target_repository: targetRepository,
+							target_ref: targetRef,
+							mode,
+						},
 					}),
 				},
 			);
-			if (dispatch.status !== 204) throw githubError(dispatch.status, dispatch.data);
+			if (dispatch.status !== 204)
+				throw githubError(dispatch.status, dispatch.data);
 
 			let createdRun: WorkflowRun | undefined;
 			for (let attempt = 0; attempt < 3 && !createdRun; attempt += 1) {
 				await delay(700);
 				const runs = await listWorkflowRuns(token);
 				createdRun = runs
-					.filter((run) => !knownRunIds.has(run.id) && Date.parse(run.created_at) >= startedAt - 15_000)
-					.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+					.filter(
+						(run) =>
+							!knownRunIds.has(run.id) &&
+							Date.parse(run.created_at) >= startedAt - 15_000,
+					)
+					.sort(
+						(a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+					)[0];
 			}
 
 			return {
@@ -190,15 +241,18 @@ export function registerGithubQualityTools(register: Registrar) {
 				mode,
 				targetRepository,
 				targetRef,
-				...(createdRun ? {
-					runId: createdRun.id,
-					runStatus: createdRun.status,
-					runUrl: createdRun.html_url,
-				} : {}),
+				...(createdRun
+					? {
+							runId: createdRun.id,
+							runStatus: createdRun.status,
+							runUrl: createdRun.html_url,
+						}
+					: {}),
 				workflowUrl: `https://github.com/${CONTROL_REPOSITORY}/actions/workflows/${WORKFLOW_FILE}`,
-				note: mode === "auto"
-					? "Auto-fixes stay on the temporary GitHub Actions runner and are never committed or pushed. Review the workflow log for the diff."
-					: "Check mode does not apply formatting or source fixes.",
+				note:
+					mode === "auto"
+						? "Auto-fixes stay on the temporary GitHub Actions runner and are never committed or pushed. Review the workflow log for the diff."
+						: "Check mode does not apply formatting or source fixes.",
 			};
 		},
 	);
@@ -207,13 +261,22 @@ export function registerGithubQualityTools(register: Registrar) {
 		"flutter_foundry_quality_run_status",
 		"Get Flutter Foundry quality run status",
 		"Retrieve the status and conclusion of a quality run dispatched by flutter_foundry_run_quality. Only runs from the Flutter Foundry reusable-quality workflow are accepted.",
-		z.object({ runId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict(),
+		z
+			.object({
+				runId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+			})
+			.strict(),
 		async ({ runId }: { runId: number }) => {
 			const token = requireToken();
-			const result = await githubRequest(token, `/repos/${CONTROL_REPOSITORY}/actions/runs/${runId}`);
+			const result = await githubRequest(
+				token,
+				`/repos/${CONTROL_REPOSITORY}/actions/runs/${runId}`,
+			);
 			if (result.status !== 200) throw githubError(result.status, result.data);
 			if (!isQualityWorkflowRun(result.data))
-				throw new Error("The requested run is not a manually dispatched Flutter Foundry quality workflow run.");
+				throw new Error(
+					"The requested run is not a manually dispatched Flutter Foundry quality workflow run.",
+				);
 			return {
 				runId: result.data.id,
 				status: result.data.status,
@@ -223,9 +286,10 @@ export function registerGithubQualityTools(register: Registrar) {
 				workflowRef: result.data.head_branch,
 				headSha: result.data.head_sha,
 				runUrl: result.data.html_url,
-				note: result.data.status === "completed"
-					? "The run is complete. Open the run URL for per-language results and logs."
-					: "The run is still in progress. Query this tool again with the same runId.",
+				note:
+					result.data.status === "completed"
+						? "The run is complete. Open the run URL for per-language results and logs."
+						: "The run is still in progress. Query this tool again with the same runId.",
 			};
 		},
 	);
