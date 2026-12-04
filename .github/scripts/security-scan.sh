@@ -61,7 +61,7 @@ if (affected.length) {
 console.log('PASS: no advisory-affected minimatch versions in package-lock.json')
 NODE
 
-TRIVY_VERSION="0.76.2"
+TRIVY_VERSION="0.77.0"
 GITLEAKS_VERSION="8.30.1"
 OSV_SCANNER_VERSION="2.7.0"
 SEMGREP_VERSION="1.182.1"
