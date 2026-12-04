@@ -62,11 +62,13 @@ fi
 if file Cargo.toml; then
   DETECTED=1
   if has cargo; then
+    CARGO_LOCK=()
+    if file Cargo.lock; then CARGO_LOCK=(--locked); fi
     if [[ "$MODE" == auto ]]; then run "Rust format" cargo fmt --all
     else run "Rust format check" cargo fmt --all -- --check; fi
     run "Rust Clippy" cargo clippy --all-targets --all-features -- -D warnings
-    run "Rust tests" cargo test --locked
-    run "Rust build" cargo build --locked
+    run "Rust tests" cargo test "${CARGO_LOCK[@]}"
+    run "Rust build" cargo build "${CARGO_LOCK[@]}"
   else skip "Rust project detected but Cargo is unavailable"; fi
 fi
 if file package.json; then

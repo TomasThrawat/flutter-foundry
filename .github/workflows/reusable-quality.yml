@@ -49,7 +49,13 @@ jobs:
           fi
           if [[ -f Cargo.toml ]]; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            "$HOME/.cargo/bin/rustup" component add clippy rustfmt
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          if [[ -f gradlew || -f build.gradle || -f build.gradle.kts || -f settings.gradle || -f settings.gradle.kts ]]; then
+            curl -fsSL https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint -o "$RUNNER_TEMP/ktlint"
+            chmod +x "$RUNNER_TEMP/ktlint"
+            echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           fi
           if [[ -f pyproject.toml || -f requirements.txt || -f setup.py ]]; then
             python3 -m venv "$RUNNER_TEMP/quality-venv"
